@@ -495,6 +495,9 @@
       <h2 style="margin:0;">Historial de compras</h2>
       <div class="toolbar-actions">
         <button class="btn-secondary" id="export-btn">Exportar a Excel</button>
+        <button class="btn-secondary" id="export-json-btn">Exportar datos</button>
+        <button class="btn-secondary" id="import-json-btn">Importar datos</button>
+        <input type="file" id="import-json-input" accept="application/json" style="display:none;">
         <button class="btn-secondary" id="clear-btn" style="color:#A8452F;">Borrar todo</button>
       </div>
     </div>
@@ -955,6 +958,68 @@ document.getElementById('export-btn').addEventListener('click', () => {
 
   const hoy = new Date().toISOString().slice(0,10);
   XLSX.writeFile(wb, `gastos_pollos_engorde_${hoy}.xlsx`);
+});
+
+document.getElementById('export-json-btn').addEventListener('click', () => {
+  const payload = {
+    gastos: gastos,
+    presupuesto: presupuesto,
+    exportadoEl: new Date().toISOString()
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const hoy = new Date().toISOString().slice(0,10);
+  a.href = url;
+  a.download = `registro_pollos_backup_${hoy}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+});
+
+const importJsonInput = document.getElementById('import-json-input');
+document.getElementById('import-json-btn').addEventListener('click', () => {
+  importJsonInput.value = '';
+  importJsonInput.click();
+});
+
+importJsonInput.addEventListener('change', async () => {
+  const file = importJsonInput.files[0];
+  if(!file) return;
+  try{
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if(!Array.isArray(data.gastos)) throw new Error('Formato inválido');
+
+    const reemplazar = confirm(
+      `El archivo tiene ${data.gastos.length} registro(s).\n\n` +
+      `Aceptar = REEMPLAZAR todos tus datos actuales por los del archivo.\n` +
+      `Cancelar = COMBINAR (agregar los del archivo a los que ya tienes, sin duplicar).`
+    );
+
+    if(reemplazar){
+      gastos = data.gastos;
+    } else {
+      const idsExistentes = new Set(gastos.map(g => g.id));
+      data.gastos.forEach(g => {
+        if(!idsExistentes.has(g.id)) gastos.push(g);
+      });
+    }
+
+    if(typeof data.presupuesto === 'number'){
+      presupuesto = data.presupuesto;
+      presupuestoInput.value = presupuesto;
+    }
+
+    render();
+    await guardarDatos();
+    statusMsg.textContent = 'Datos importados correctamente.';
+    setTimeout(() => { statusMsg.textContent = ''; }, 2500);
+  }catch(err){
+    statusMsg.textContent = 'No se pudo leer el archivo. Verifica que sea un backup válido.';
+    setTimeout(() => { statusMsg.textContent = ''; }, 3000);
+  }
 });
 
 cargarDatos();
